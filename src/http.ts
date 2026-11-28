@@ -4,13 +4,9 @@ import { getDribbleShotUrl } from './services/dribbble';
 import { decode } from './shortener';
 import { getDatabase } from './persistence';
 import { decodeGalleryCursor, readGallery } from './gallery';
+import { renderGallery } from './gallery-html';
 
 const unavailable = '<h1>Service Unavailable</h1><p>Try again later</p>';
-const assets = new Map([
-  ['/', 'index.html'],
-  ['/index.html', 'index.html'],
-  ['/robots.txt', 'robots.txt'],
-]);
 
 function text(body: string, status = 200, headers?: Record<string, string>) {
   return new Response(body, {
@@ -19,41 +15,38 @@ function text(body: string, status = 200, headers?: Record<string, string>) {
   });
 }
 
-async function staticResponse(request: Request, name: string) {
-  // Only fixed allowlisted filenames reach here; never resolve user input on disk.
-  const file = Bun.file(new URL(`../static/${name}`, import.meta.url));
-  if (!(await file.exists())) return text('Not Found', 404);
-  const bytes = await file.arrayBuffer();
+function cacheableResponse(
+  request: Request,
+  bytes: Uint8Array<ArrayBuffer>,
+  contentType: string,
+  modified?: string
+) {
   const size = bytes.byteLength;
-  const modified = new Date(file.lastModified).toUTCString();
-  const etag = `"${Bun.hash(new Uint8Array(bytes)).toString(16)}"`;
+  const etag = `"${Bun.hash(bytes).toString(16)}"`;
   const headers = new Headers({
-    'Content-Type': name.endsWith('.txt')
-      ? 'text/plain; charset=utf-8'
-      : 'text/html; charset=utf-8',
+    'Content-Type': contentType,
     'Cache-Control': 'public, max-age=0',
     'Accept-Ranges': 'bytes',
     ETag: etag,
-    'Last-Modified': modified,
   });
+  if (modified) headers.set('Last-Modified', modified);
+  const isFresh = (date: string | null) =>
+    !!(modified && date && Date.parse(date) >= Date.parse(modified));
   const noneMatch = request.headers.get('if-none-match');
-  const since = request.headers.get('if-modified-since');
   if (
     noneMatch !== null
       ? noneMatch
           .split(',')
           .some((tag) => ['*', etag].includes(tag.trim().replace(/^W\//, '')))
-      : since !== null && Date.parse(since) >= Date.parse(modified)
+      : isFresh(request.headers.get('if-modified-since'))
   ) {
     return new Response(null, { status: 304, headers });
   }
 
-  // Single byte ranges cover these small assets. Multi-range/malformed requests
-  // are intentionally served in full, rather than implementing multipart output.
+  // Multi-range/malformed requests are intentionally served in full.
   const range = request.headers.get('range');
   const ifRange = request.headers.get('if-range');
-  const useRange =
-    !ifRange || ifRange === etag || Date.parse(ifRange) >= Date.parse(modified);
+  const useRange = !ifRange || ifRange === etag || isFresh(ifRange);
   const match = useRange && range?.match(/^bytes=(\d*)-(\d*)$/);
   if (match && (match[1] || match[2])) {
     const start = match[1]
@@ -71,6 +64,37 @@ async function staticResponse(request: Request, name: string) {
   }
   headers.set('Content-Length', String(size));
   return new Response(bytes, { headers });
+}
+
+async function robotsResponse(request: Request) {
+  const file = Bun.file(new URL('../static/robots.txt', import.meta.url));
+  if (!(await file.exists())) return text('Not Found', 404);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  return cacheableResponse(
+    request,
+    bytes,
+    'text/plain; charset=utf-8',
+    new Date(file.lastModified).toUTCString()
+  );
+}
+
+async function galleryPageResponse(request: Request) {
+  const file = Bun.file(new URL('../static/index.html', import.meta.url));
+  if (!(await file.exists())) return text('Not Found', 404);
+  const template = await file.text();
+  let page;
+  try {
+    page = readGallery(getDatabase(), null);
+  } catch (error) {
+    logRequestFailure(error, 'gallery-page');
+    return text(renderGallery(template, null), 503, {
+      'Cache-Control': 'no-store',
+    });
+  }
+  // The template mtime says nothing about SQLite contents. Validate only
+  // against the complete rendered representation, including the cursor.
+  const body = new TextEncoder().encode(renderGallery(template, page));
+  return cacheableResponse(request, body, 'text/html; charset=utf-8');
 }
 
 function galleryResponse(url: URL): Response {
@@ -91,6 +115,7 @@ function galleryResponse(url: URL): Response {
 type RouteType =
   | 'other'
   | 'static'
+  | 'gallery-page'
   | 'gallery'
   | 'short-story'
   | 'short-comments'
@@ -119,10 +144,13 @@ async function route(
     diagnostic.routeType = 'gallery';
     return galleryResponse(url);
   }
-  const asset = assets.get(path);
-  if (asset) {
+  if (path === '/' || path === '/index.html') {
+    diagnostic.routeType = 'gallery-page';
+    return galleryPageResponse(request);
+  }
+  if (path === '/robots.txt') {
     diagnostic.routeType = 'static';
-    return staticResponse(request, asset);
+    return robotsResponse(request);
   }
   if (/^\/yo\/?$/i.test(path)) return text('yo');
   const match = path.match(/^\/([sbcd])\/([^/]+)\/?$/i);
@@ -170,23 +198,27 @@ async function route(
   return new Response(null, { status: 302, headers: { Location: location } });
 }
 
+function logRequestFailure(error: unknown, routeType: RouteType) {
+  // Never read error names/messages: they and URLs can contain secrets.
+  let category = 'unknown';
+  if (error instanceof TypeError) category = 'type_error';
+  else if (error instanceof RangeError) category = 'range_error';
+  else if (error instanceof URIError) category = 'uri_error';
+  else if (error instanceof Error) category = 'error';
+  console.error('HTTP request failed', {
+    timestamp: new Date().toISOString(),
+    category,
+    routeType,
+  });
+}
+
 export async function handleRequest(request: Request): Promise<Response> {
   let response: Response;
   const diagnostic: { routeType: RouteType } = { routeType: 'other' };
   try {
     response = await route(request, diagnostic);
   } catch (error) {
-    // Never read error names/messages: they and URLs can contain secrets.
-    let category = 'unknown';
-    if (error instanceof TypeError) category = 'type_error';
-    else if (error instanceof RangeError) category = 'range_error';
-    else if (error instanceof URIError) category = 'uri_error';
-    else if (error instanceof Error) category = 'error';
-    console.error('HTTP request failed', {
-      timestamp: new Date().toISOString(),
-      category,
-      routeType: diagnostic.routeType,
-    });
+    logRequestFailure(error, diagnostic.routeType);
     response =
       diagnostic.routeType === 'gallery'
         ? Response.json({ error: 'Gallery unavailable' }, { status: 500 })

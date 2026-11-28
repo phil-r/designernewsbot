@@ -86,57 +86,49 @@ test('raw CONNECT and malformed Host requests are client errors without logging 
   }
 });
 
-test('static assets preserve content, content type and HEAD semantics', async () => {
-  for (const path of ['/', '/index.html', '/robots.txt']) {
-    const response = await request(path);
-    const text = await response.text();
-    expect(response.status).toBe(200);
-    expect(response.headers.get('content-type')).toContain(
-      path.endsWith('.txt') ? 'text/plain' : 'text/html'
-    );
-    expect(text).toBe(
-      await Bun.file(
-        `${import.meta.dir}/../static/${path.endsWith('.txt') ? 'robots.txt' : 'index.html'}`
-      ).text()
-    );
-    const head = await request(path, { method: 'HEAD' });
-    expect(head.status).toBe(200);
-    expect(await head.text()).toBe('');
-    expect(head.headers.get('content-length')).toBe(
-      response.headers.get('content-length')
-    );
-  }
+test('robots.txt preserves static content, content type and HEAD semantics', async () => {
+  const response = await request('/robots.txt');
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-type')).toContain('text/plain');
+  expect(await response.text()).toBe(
+    await Bun.file(`${import.meta.dir}/../static/robots.txt`).text()
+  );
+  const head = await request('/robots.txt', { method: 'HEAD' });
+  expect(head.status).toBe(200);
+  expect(await head.text()).toBe('');
+  expect(head.headers.get('content-length')).toBe(
+    response.headers.get('content-length')
+  );
 });
 
-test('static validators, conditional requests and byte ranges', async () => {
-  for (const path of ['/index.html', '/robots.txt']) {
-    const original = await request(path);
-    const text = await original.text();
-    const etag = original.headers.get('etag');
-    const modified = original.headers.get('last-modified');
-    expect(etag).toBeTruthy();
-    expect(modified).toBeTruthy();
-    expect(original.headers.get('accept-ranges')).toBe('bytes');
-    expect(original.headers.get('cache-control')).toBe('public, max-age=0');
-    const conditionals: Record<string, string>[] = [
-      { 'If-None-Match': etag! },
-      { 'If-Modified-Since': modified! },
-    ];
-    for (const headers of conditionals) {
-      const response = await request(path, { headers });
-      expect(response.status).toBe(304);
-      expect(await response.text()).toBe('');
-    }
-    const range = await request(path, { headers: { Range: 'bytes=0-9' } });
-    expect(range.status).toBe(206);
-    expect(range.headers.get('content-range')).toBe(
-      `bytes 0-9/${new TextEncoder().encode(text).length}`
-    );
-    expect(await range.text()).toBe(text.slice(0, 10));
-    expect(
-      (await request(path, { headers: { Range: 'bytes=9999999-' } })).status
-    ).toBe(416);
+test('robots.txt validators, conditional requests and byte ranges', async () => {
+  const path = '/robots.txt';
+  const original = await request(path);
+  const text = await original.text();
+  const etag = original.headers.get('etag');
+  const modified = original.headers.get('last-modified');
+  expect(etag).toBeTruthy();
+  expect(modified).toBeTruthy();
+  expect(original.headers.get('accept-ranges')).toBe('bytes');
+  expect(original.headers.get('cache-control')).toBe('public, max-age=0');
+  const conditionals: Record<string, string>[] = [
+    { 'If-None-Match': etag! },
+    { 'If-Modified-Since': modified! },
+  ];
+  for (const headers of conditionals) {
+    const response = await request(path, { headers });
+    expect(response.status).toBe(304);
+    expect(await response.text()).toBe('');
   }
+  const range = await request(path, { headers: { Range: 'bytes=0-9' } });
+  expect(range.status).toBe(206);
+  expect(range.headers.get('content-range')).toBe(
+    `bytes 0-9/${new TextEncoder().encode(text).length}`
+  );
+  expect(await range.text()).toBe(text.slice(0, 10));
+  expect(
+    (await request(path, { headers: { Range: 'bytes=9999999-' } })).status
+  ).toBe(416);
 });
 
 for (const [prefix, table] of [
@@ -488,7 +480,7 @@ test('allowlist is module-root anchored and does not expose directories', async 
   const cwd = process.cwd();
   try {
     process.chdir(import.meta.dir);
-    expect((await request('/index.html')).status).toBe(200);
+    expect((await request('/robots.txt')).status).toBe(200);
     for (const path of [
       '/static/index.html',
       '/index.html/',

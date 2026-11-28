@@ -1,4 +1,4 @@
-function webUrl(value: unknown): URL | null {
+export function webUrl(value: unknown): URL | null {
   if (
     typeof value !== 'string' ||
     !/^https?:\/\/[^/]/i.test(value) ||

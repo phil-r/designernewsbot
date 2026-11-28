@@ -192,11 +192,11 @@
       <main>
         <section aria-labelledby="gallery-heading">
           <h2 class="visually-hidden" id="gallery-heading">Latest Telegram posts</h2>
-          <ol class="wall" id="wall" role="list"></ol>
+          <ol class="wall" id="wall" role="list" data-next-cursor="{{cursor}}">{{posts}}</ol>
           <div class="pagination" id="pagination">
-            <p class="status" id="status" role="status" tabindex="-1"></p>
-            <button class="load-more" id="load-more" type="button" hidden>Load more</button>
-            <noscript>Turn on JavaScript to view the gallery, or follow the posts on Telegram.</noscript>
+            <p class="status" id="status" role="status" tabindex="-1">{{status}}</p>
+            <button class="load-more" id="load-more" type="button" hidden{{retryAttr}}>{{button}}</button>
+            <noscript>Follow the posts on Telegram for more.</noscript>
           </div>
           <div id="sentinel" aria-hidden="true"></div>
         </section>
@@ -210,12 +210,25 @@
         const status = document.getElementById('status');
         const loadMore = document.getElementById('load-more');
         const sources = new Map([['behance', 'Behance'], ['dribbble', 'Dribbble']]);
-        const seenCursors = new Set();
+        let nextCursor = wall.dataset.nextCursor || null;
+        const seenCursors = new Set(nextCursor === null ? [] : [nextCursor]);
         const autoLimit = 2; // Limit automatic loading before handing control to the reader.
         let autoRemaining = autoLimit;
-        let nextCursor = null;
         let loading = false;
-        let ended = false;
+        let ended = nextCursor === null && !loadMore.hasAttribute('data-retry');
+
+        function showMissingPreview(image) {
+          image.hidden = true;
+          image.nextElementSibling.hidden = false;
+        }
+
+        wall.addEventListener('error', ({ target }) => {
+          if (target instanceof HTMLImageElement) showMissingPreview(target);
+        }, true);
+        // An eager image may have already failed before the script installed its listener.
+        for (const image of wall.querySelectorAll('img')) {
+          if (image.complete && !image.naturalWidth) showMissingPreview(image);
+        }
 
         function webAddress(value, httpsOnly = false) {
           if (typeof value !== 'string' || !/^https?:\/\/[^/]/i.test(value)
@@ -246,12 +259,9 @@
             // The link already has a visible title and the API has no image descriptions.
             image.alt = '';
             image.loading = eager ? 'eager' : 'lazy';
+            if (eager) image.fetchPriority = 'high';
             image.decoding = 'async';
             note.hidden = true;
-            image.addEventListener('error', () => {
-              image.hidden = true;
-              note.hidden = false;
-            }, { once: true });
             image.src = imageUrl;
             frame.append(image);
           }
@@ -342,7 +352,8 @@
         }
 
         loadMore.addEventListener('click', () => void loadPage('manual'));
-        void loadPage('initial');
+        loadMore.hidden = ended;
+        if (nextCursor !== null) observer?.observe(sentinel);
       })();
     </script>
   </body>
