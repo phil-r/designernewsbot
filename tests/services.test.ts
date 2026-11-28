@@ -18,11 +18,11 @@ const cases = [
     name: 'Behance',
     add: addBehanceProject,
     item: project,
-    below: { ...project, stats: { ...project.stats, appreciations: 1799 } },
+    below: { ...project, stats: { ...project.stats, appreciations: 1499 } },
     table: db.behanceProject,
     lookup: getBehanceProjectUrl,
     method: 'sendPhoto',
-    text: '<b>Synthetic project</b> (Score: 1800+) #Behance\n\n<b>Link:</b> http://localhost:8080/b/L\n',
+    text: '<b>Synthetic project</b> (Score: 1500+) #Behance\n\n<b>Link:</b> http://localhost:8080/b/L\n',
     markup: [[{ text: 'Open project', url: project.url }]],
   },
   {
@@ -179,3 +179,33 @@ test('transport failure is swallowed by legacy Telegram client, inserts nothing'
   expect(db.dribbbleShot.create).not.toHaveBeenCalled();
   expect(outbound.posts).toHaveLength(1);
 });
+
+test.each([false, true])(
+  'lost Dribbble response suppresses fallback (normal Behance item: %s)',
+  async (withProject) => {
+    outbound.feeds = {
+      top: [shot, { ...shot, id: 43, likes: 249 }],
+      projects: withProject ? [project] : [],
+    };
+    outbound.postError = new Error('synthetic response lost after send');
+    const { default: cron } = await import('../src/cron');
+    await cron();
+    expect(trace).toEqual([
+      'feed:dribbble',
+      'send',
+      'feed:behance',
+      ...(withProject ? ['send'] : []),
+    ]);
+  }
+);
+
+test.each([undefined, null, '0', false, -1, 1.5])(
+  'invalid Behance message ID (%s) leaves no row and suppresses fallback',
+  async (id) => {
+    outbound.feeds = { top: [{ ...shot, likes: 249 }], projects: [project] };
+    outbound.result = { ok: true, result: { message_id: id } };
+    const { default: cron } = await import('../src/cron');
+    await cron();
+    expect(trace).toEqual(['feed:dribbble', 'feed:behance', 'send']);
+  }
+);

@@ -5,7 +5,9 @@ import { Database } from 'bun:sqlite';
 import {
   BUSY_TIMEOUT_MS,
   createRepositories,
+  hasRecentChannelPost,
   openExistingDatabase,
+  tables,
   validateSchema,
 } from '../src/db';
 import { initializeDatabase } from '../scripts/init-db';
@@ -70,6 +72,38 @@ for (const name of [
       }
     });
   });
+
+test('channel history counts positive delivery IDs in the trailing 24 hours across all sources', () => {
+  const f = fixture();
+  try {
+    const now = Date.parse('2026-11-21T12:00:00Z');
+    const cutoff = now - 86_400_000;
+    for (const [i, repo] of Object.values(f.repo).entries()) {
+      const table = tables[i];
+      repo.create({ data: row() });
+      const update = f.db.query(
+        `UPDATE "${table}" SET "createdAt" = ?, "updatedAt" = ?, "telegramMessageId" = ?`
+      );
+      for (const [created, id, recent] of [
+        [cutoff - 1, 123, false],
+        [cutoff, 123, true],
+        [now, 123, true],
+        [now + 1, 123, false],
+        [now, null, false],
+        [now, 0, false],
+        [now, -1, false],
+        ['2026-11-20 12:00:00', 123, true],
+        ['2026-11-20 11:59:59.999', 123, false],
+      ] as const) {
+        update.run(created, now, id);
+        expect(hasRecentChannelPost(f.db, now)).toBe(recent);
+      }
+      f.db.run(`DELETE FROM "${table}"`);
+    }
+  } finally {
+    f.cleanup();
+  }
+});
 
 test('initialization refuses existing destination, missing open never creates, schema drift fails', () => {
   const f = fixture();

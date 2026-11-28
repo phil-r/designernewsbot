@@ -318,3 +318,20 @@ for (const adapter of adapters) {
     });
   }
 }
+
+test('Telegram distinguishes explicit API rejection from an unacknowledged HTTP failure', async () => {
+  const log = spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    respond = async () =>
+      Response.json(
+        { ok: false, error_code: 400, description: 'Bad Request' },
+        { status: 400 }
+      );
+    expect(await sendMessage('chat', 'test')).toEqual({ ok: false });
+    respond = async () =>
+      Response.json({ error: 'proxy error' }, { status: 502 });
+    expect(await sendMessage('chat', 'test')).toBeNull();
+  } finally {
+    log.mockRestore();
+  }
+});

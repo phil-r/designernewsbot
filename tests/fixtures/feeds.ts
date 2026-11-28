@@ -5,7 +5,7 @@ export const project = {
   id: 42,
   name: 'Synthetic project',
   url: 'https://example.invalid/project',
-  stats: { appreciations: 1800, views: 2000, comments: 3 },
+  stats: { appreciations: 1500, views: 2000, comments: 3 },
   covers: { original: 'https://example.invalid/project.jpg' },
 } satisfies BehanceProject;
 export const shot = {

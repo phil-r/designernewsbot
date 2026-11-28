@@ -176,6 +176,7 @@ for (const [table, name] of [
           data: { ...row(id), telegramMessageId: id, imageUrl: preview },
         });
       }
+      repo.create({ data: { ...row(108), telegramMessageId: 'scheduled' } });
       const record = (id: number) => ({
         created: 1234567890123,
         title: 'updated title',
@@ -200,7 +201,7 @@ for (const [table, name] of [
       );
       // Omitted delivery leaves the old one in place; use UPDATE values, not
       // the would-be INSERT values, to decide whether the URL changed.
-      for (const id of [105, 107]) {
+      for (const id of [105, 107, 108]) {
         const data = {
           ...row(id),
           createdAt: new Date(10),
@@ -229,6 +230,7 @@ for (const [table, name] of [
         { id: 105, telegramMessageId: 105, imageUrl: preview },
         { id: 106, telegramMessageId: 106, imageUrl: null },
         { id: 107, telegramMessageId: 107, imageUrl: null },
+        { id: 108, telegramMessageId: null, imageUrl: 'telegram:scheduled' },
       ]);
       expect(
         f.db

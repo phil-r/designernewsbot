@@ -1,25 +1,23 @@
 import { settlePosts } from '../settle-posts';
 import { projects, BehanceProject } from '../apis/behance';
-import { sendMessage, sendPhoto } from '../apis/telegram';
+import { messageDelivery, sendMessage, sendPhoto } from '../apis/telegram';
 import cache from '../cache';
 import { development, TELEGRAM_CHANNEL } from '../helpers';
 import db from '../persistence';
 import { encode } from '../shortener';
 
-const MINIMUM_BEHANCE_APPRECIATIONS = 1800; // TODO: reduce?
+export const MINIMUM_BEHANCE_APPRECIATIONS = 1500;
 
 export async function addBehanceProject(
   project: BehanceProject,
-  ignoreLimit = false
+  ignoreLimit = false,
+  minimumAppreciations = MINIMUM_BEHANCE_APPRECIATIONS
 ) {
   console.log('adding', project.id);
 
   const cacheKey = `b/${project.id}`;
   if (cache.get(cacheKey)) return;
-  if (
-    !ignoreLimit &&
-    project.stats.appreciations < MINIMUM_BEHANCE_APPRECIATIONS
-  )
+  if (!ignoreLimit && project.stats.appreciations < minimumAppreciations)
     return;
 
   const shortId = encode(project.id);
@@ -60,25 +58,21 @@ export async function addBehanceProject(
 
   console.log('Telegram response:', result);
 
-  let telegramMessageId;
-
-  if (result?.ok) {
-    telegramMessageId = result.result.message_id;
-    // TODO: in python version we actually ignored telegram errors to prevent double postings
-    await db.behanceProject.create({
-      data: {
-        id: project.id,
-        title: project.name,
-        url: project.url,
-        score: project.stats.appreciations,
-        shortUrl,
-        message,
-        telegramMessageId,
-        imageUrl,
-      },
-    });
-    cache.set(cacheKey, project.url);
-  }
+  const delivery = messageDelivery(result);
+  if (delivery === 'declined' || delivery === 'unknown') return delivery;
+  await db.behanceProject.create({
+    data: {
+      id: project.id,
+      title: project.name,
+      url: project.url,
+      score: project.stats.appreciations,
+      shortUrl,
+      message,
+      telegramMessageId: delivery,
+      imageUrl,
+    },
+  });
+  cache.set(cacheKey, project.url);
 }
 
 export async function behanceCron() {
@@ -89,7 +83,10 @@ export async function behanceCron() {
     'checking projects:',
     projectsList.map((project) => project.id)
   );
-  await settlePosts(projectsList.map((project) => addBehanceProject(project)));
+  const unknownDelivery = await settlePosts(
+    projectsList.map((project) => addBehanceProject(project))
+  );
+  return { items: projectsList, unknownDelivery };
 }
 
 export async function getBehanceProjectUrl(id: number): Promise<string | null> {

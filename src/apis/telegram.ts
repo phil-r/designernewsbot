@@ -12,12 +12,27 @@ async function call(method: string, data: any, timeout = 10000): Promise<any> {
       },
     });
     if (result.status === 200) return await result.json();
-    if (result.status < 200 || result.status >= 300)
+    if (!result.ok) {
+      const body = (await result.json()) as { ok?: unknown } | null;
       console.error('Telegram request failed');
+      if (body?.ok === false) return { ok: false };
+    }
   } catch (error) {
     console.error('Telegram request failed');
   }
   return null;
+}
+
+// Telegram can accept a scheduled single message before assigning its final ID.
+export function messageDelivery(
+  response: any
+): number | 'scheduled' | 'declined' | 'unknown' {
+  if (response?.ok === false) return 'declined';
+  const id = response?.result?.message_id;
+  if (response?.ok === true && id === 0) return 'scheduled';
+  return response?.ok === true && Number.isSafeInteger(id) && id > 0
+    ? id
+    : 'unknown';
 }
 
 export async function sendMessage(

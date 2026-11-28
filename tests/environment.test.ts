@@ -191,7 +191,7 @@ test('documented bun run start/cron/test ignore automatic env files in parent an
         assert.equal(process.env.NODE_ENV, 'production');
         console.log('environment-verified');
       }
-      mock.module('./src/persistence.ts', () => ({ default: {}, getDatabase: verify, closeDatabase() {} }));
+      mock.module('./src/persistence.ts', () => ({ default: {}, getDatabase: verify, closeDatabase() {}, hasRecentChannelPost: () => false }));
       mock.module('./src/http.ts', () => ({ handleRequest: () => new Response('ok') }));
       for (const name of ['dribbble','behance'])
         mock.module('./src/services/' + name + '.ts', () => ({ [name + 'Cron']: async () => {} }));

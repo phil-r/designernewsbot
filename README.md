@@ -43,6 +43,10 @@ bun --no-env-file scripts/gallery-schema.ts apply /path/to/database.db
 
 Older bot versions cannot open the updated database.
 
+## Posting schedule
+
+After 24 hours without a post, `bun run cron` can publish one item below its usual cutoff. A send accepted by Telegram with `message_id: 0` counts as a post even though it has no linkable Telegram ID yet.
+
 ## Local development
 
 To run server locally you can run `bun run dev`

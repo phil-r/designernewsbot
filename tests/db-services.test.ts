@@ -64,3 +64,34 @@ test('cold service lookups use native SQLite; existing and missing/incompatible 
     f.cleanup();
   }
 });
+
+test('quiet cron uses real channel history and makes at most one ranked fallback attempt', () => {
+  const f = fixture();
+  try {
+    // An old delivery should be ignored for quietness, but not eligible again.
+    f.repo.dribbbleShot.create({
+      data: { ...row(), telegramMessageId: 7, createdAt: new Date(0) },
+    });
+    // A fresh Bun module registry keeps tests/setup.ts persistence mocks out.
+    const child = Bun.spawnSync(
+      [
+        process.execPath,
+        '--no-env-file',
+        '--preload',
+        resolve(import.meta.dir, 'fixtures/cli-offline.ts'),
+        resolve(import.meta.dir, 'fixtures/quiet-cron.ts'),
+      ],
+      {
+        cwd: f.directory,
+        env: {
+          DATABASE_URL: 'file:' + f.filename,
+          NODE_ENV: 'development',
+        },
+      }
+    );
+    expect(child.stderr.toString()).toBe('');
+    expect(child.exitCode).toBe(0);
+  } finally {
+    f.cleanup();
+  }
+});

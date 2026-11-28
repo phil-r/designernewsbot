@@ -1,12 +1,17 @@
 import { settlePosts } from '../settle-posts';
 import { DribbbleShot, dribbbleTop } from '../apis/dribbble';
-import { sendMessage, sendPhoto, sendVideo } from '../apis/telegram';
+import {
+  messageDelivery,
+  sendMessage,
+  sendPhoto,
+  sendVideo,
+} from '../apis/telegram';
 import cache from '../cache';
 import { development, TELEGRAM_CHANNEL } from '../helpers';
 import db from '../persistence';
 import { encode } from '../shortener';
 
-const MINIMUM_DRIBBBLE_LIKES = 250; // TODO: reduce?
+export const MINIMUM_DRIBBBLE_LIKES = 250;
 
 export async function addDribbbleShot(shot: DribbbleShot, ignoreLimit = false) {
   console.log('adding', shot.id);
@@ -50,25 +55,21 @@ export async function addDribbbleShot(shot: DribbbleShot, ignoreLimit = false) {
 
   console.log('Telegram response:', result);
 
-  let telegramMessageId;
-
-  if (result?.ok) {
-    telegramMessageId = result.result.message_id;
-    // TODO: in python version we actually ignored telegram errors to prevent double postings
-    await db.dribbbleShot.create({
-      data: {
-        id: shot.id,
-        title: shot.title,
-        url: shot.url,
-        score: shot.likes,
-        shortUrl,
-        message,
-        telegramMessageId,
-        imageUrl,
-      },
-    });
-    cache.set(cacheKey, shot.url);
-  }
+  const delivery = messageDelivery(result);
+  if (delivery === 'declined' || delivery === 'unknown') return delivery;
+  await db.dribbbleShot.create({
+    data: {
+      id: shot.id,
+      title: shot.title,
+      url: shot.url,
+      score: shot.likes,
+      shortUrl,
+      message,
+      telegramMessageId: delivery,
+      imageUrl,
+    },
+  });
+  cache.set(cacheKey, shot.url);
 }
 
 export async function dribbbleCron() {
@@ -79,7 +80,10 @@ export async function dribbbleCron() {
     'checking shots:',
     shotsList.map((shot) => shot.id)
   );
-  await settlePosts(shotsList.map((shot) => addDribbbleShot(shot)));
+  const unknownDelivery = await settlePosts(
+    shotsList.map((shot) => addDribbbleShot(shot))
+  );
+  return { items: shotsList, unknownDelivery };
 }
 
 export async function getDribbleShotUrl(id: number): Promise<string | null> {

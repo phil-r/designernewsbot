@@ -40,7 +40,8 @@ test('startup precedes listening/feeds and cron closes resources on success and 
     mock.module(${JSON.stringify(source('environment'))}, () => ({}));
     mock.module(${JSON.stringify(source('persistence'))}, () => ({
       getDatabase: () => { events.push('open'); if (failOpen) throw Error('private path'); },
-      closeDatabase: () => events.push('close'), default: {}
+      closeDatabase: () => events.push('close'),
+      hasRecentChannelPost: () => { events.push('history'); return false; }, default: {}
     }));
     for (const name of ['dribbble', 'behance']) {
       mock.module(${JSON.stringify(resolve(import.meta.dir, '../src/services'))} + '/' + name + '.ts', () => ({
@@ -48,7 +49,7 @@ test('startup precedes listening/feeds and cron closes resources on success and 
       }));
     }
     const { default: cron } = await import(${JSON.stringify(source('cron'))});
-    await cron(); assert.deepEqual(events, ['open','dribbble','behance','close']);
+    await cron(); assert.deepEqual(events, ['open','dribbble','behance','history','close']);
     events = []; failJob = true;
     await assert.rejects(cron); assert.deepEqual(events, ['open','dribbble','close']);
     events = []; failOpen = true;

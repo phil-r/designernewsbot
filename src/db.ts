@@ -155,6 +155,30 @@ export function validateSchema(db: Database, schema: Schema = 'gallery'): void {
   }
 }
 
+// Reserved non-URL: previous writes only saved validated HTTPS previews or NULL.
+// Paired with a NULL message ID, this survives restarts but never enters the gallery.
+const scheduledMarker = 'telegram:scheduled';
+const scheduledRow = `("telegramMessageId" IS NULL AND "imageUrl" = '${scheduledMarker}')`;
+
+export function hasRecentChannelPost(db: Database, now = Date.now()): boolean {
+  // Count historical Designer News deliveries as well as the two active feeds.
+  // Native and Prisma writes use epoch milliseconds; SQLite defaults to UTC text.
+  const delivered = tables.map(
+    (table) => `SELECT 1 FROM "${table}"
+      WHERE ("telegramMessageId" > 0 ${table === 'DesignerNewsStory' ? '' : `OR ${scheduledRow}`}) AND CASE
+        WHEN typeof("createdAt") IN ('integer', 'real')
+          THEN "createdAt" BETWEEN ?1 AND ?2
+        ELSE julianday("createdAt") BETWEEN
+          julianday(?1 / 1000.0, 'unixepoch') AND julianday(?2 / 1000.0, 'unixepoch')
+      END`
+  );
+  return Boolean(
+    db
+      .query(`SELECT 1 WHERE EXISTS (${delivered.join(' UNION ALL ')})`)
+      .get(now - 24 * 60 * 60 * 1000, now)
+  );
+}
+
 export type RecordInput = {
   id: number;
   title: string;
@@ -189,26 +213,32 @@ function timestamp(value: unknown, name: string): number {
     throw new TypeError(`${name} must be a valid Date`);
   return value.getTime();
 }
+type CreateInput<T extends RecordInput> = Omit<T, 'telegramMessageId'> & {
+  telegramMessageId?: number | null | 'scheduled';
+};
 function valuesFor(
   table: Table,
-  data: RecordInput | StoryInput,
+  data: CreateInput<RecordInput>,
   imported: boolean
 ) {
   validateInteger(data.id, 'id');
   validateInteger(data.score, 'score');
-  if (data.telegramMessageId != null)
-    validateInteger(data.telegramMessageId, 'telegramMessageId');
+  const scheduled =
+    !imported &&
+    table !== 'DesignerNewsStory' &&
+    data.telegramMessageId === 'scheduled';
+  const messageId = scheduled ? null : data.telegramMessageId;
+  if (messageId != null) validateInteger(messageId, 'telegramMessageId');
   const now = new Date();
   const story = data as StoryInput;
   const values = columnsFor(table).map((name) => {
     if (name === 'createdAt' || name === 'updatedAt')
       return timestamp(imported ? data[name] : (data[name] ?? now), name);
-    if (name === 'telegramMessageId') return data.telegramMessageId ?? null;
+    if (name === 'telegramMessageId') return messageId ?? null;
     if (name === 'imageUrl') {
+      if (scheduled) return scheduledMarker;
       // Imported rows have no verified preview from a new delivery.
-      return !imported &&
-        (data.telegramMessageId ?? 0) > 0 &&
-        isGalleryLink(data.url)
+      return !imported && (messageId ?? 0) > 0 && isGalleryLink(data.url)
         ? galleryImage(data.imageUrl)
         : null;
     }
@@ -243,7 +273,7 @@ function repository<T extends RecordInput>(
         .query(`SELECT url FROM "${table}" WHERE id = ?`)
         .get(id) as { url: string } | null;
     },
-    create({ data }: { data: T }): void {
+    create({ data }: { data: CreateInput<T> }): void {
       const values = valuesFor(table, data, false);
       connection()
         .query(insert)
@@ -286,8 +316,13 @@ function repository<T extends RecordInput>(
           // RHS columns refer to the stored row, not the INSERT or UPDATE
           // values. Keep its preview only for the same URL and delivery.
           const delivery = update.telegramMessageId;
+          const samePreview = '"url" = ? AND "telegramMessageId" > 0';
+          const keep =
+            delivery === undefined
+              ? `${scheduledRow} OR (${samePreview})`
+              : `${samePreview} AND "telegramMessageId" = ?`;
           return {
-            assignment: `"imageUrl" = CASE WHEN "url" = ? AND "telegramMessageId" > 0${delivery === undefined ? '' : ' AND "telegramMessageId" = ?'} THEN "imageUrl" END`,
+            assignment: `"imageUrl" = CASE WHEN ${keep} THEN "imageUrl" END`,
             bindings:
               delivery === undefined ? [update.url] : [update.url, delivery],
           };

@@ -20,6 +20,7 @@ mock.module('../src/persistence', () => ({
   default: db,
   getDatabase: () => {},
   closeDatabase: () => {},
+  hasRecentChannelPost: () => false,
 }));
 
 export const outbound = {
