@@ -23,8 +23,8 @@
     "test": "bun --no-env-file test",
     "check": "bun --no-env-file check --no-script",
     "knip": "knip-bun && knip-bun --production --strict --dependencies --files",
-    "fmt": "bun --no-env-file fmt --no-script src tests scripts package.json tsconfig.json bunfig.toml knip.ts README.md",
-    "fmt:check": "bun --no-env-file fmt --no-script --check src tests scripts package.json tsconfig.json bunfig.toml knip.ts README.md",
+    "fmt": "bun --no-env-file fmt --no-script",
+    "fmt:check": "bun --no-env-file fmt --no-script --check",
     "prepare": "husky"
   },
   "packageManager": "bun@1.4.5",

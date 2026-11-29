@@ -6,6 +6,7 @@ singleQuote = true
 trailingComma = "es5"
 sortImports = false
 sortPackageJson = false
+ignorePatterns = ["static/index.html", "prisma/migrations/migration_lock.toml"]
 
 [test]
 preload = ["./tests/offline.ts"]
