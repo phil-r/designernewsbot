@@ -1,6 +1,10 @@
 # Disable automatic env files in the parent script runner as well as children.
 env = false
 
+[install]
+auto = "disable"
+minimumReleaseAge = 259200 # 3 days
+
 [fmt]
 singleQuote = true
 trailingComma = "es5"
