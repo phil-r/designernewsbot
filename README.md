@@ -49,7 +49,7 @@ After 24 hours without a post, `bun run cron` can publish one item below its usu
 
 ## Local development
 
-To run server locally you can run `bun run dev`
+To run the server locally, use `bun run dev`. Run `bun run knip` to check for unused code and dependencies.
 
 ## Photo wall API
 

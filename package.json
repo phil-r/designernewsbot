@@ -7,7 +7,8 @@
   "license": "MIT",
   "devDependencies": {
     "@types/bun": "1.4.5",
-    "husky": "9.1.7"
+    "husky": "9.1.7",
+    "knip": "^6.49.0"
   },
   "dependencies": {
     "lru-cache": "11.5.3"
@@ -21,8 +22,9 @@
     "db:verify": "bun --no-env-file scripts/verify-db.ts",
     "test": "bun --no-env-file test",
     "check": "bun --no-env-file check --no-script",
-    "fmt": "bun --no-env-file fmt --no-script src tests scripts package.json tsconfig.json bunfig.toml README.md",
-    "fmt:check": "bun --no-env-file fmt --no-script --check src tests scripts package.json tsconfig.json bunfig.toml README.md",
+    "knip": "knip-bun && knip-bun --production --strict --dependencies --files",
+    "fmt": "bun --no-env-file fmt --no-script src tests scripts package.json tsconfig.json bunfig.toml knip.ts README.md",
+    "fmt:check": "bun --no-env-file fmt --no-script --check src tests scripts package.json tsconfig.json bunfig.toml knip.ts README.md",
     "prepare": "husky"
   },
   "packageManager": "bun@1.4.5",

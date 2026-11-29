@@ -12,6 +12,7 @@ export function parsePort(value: string | undefined): number {
   return port;
 }
 
+/** @public Imported by inline subprocess scripts in tests/lifecycle.test.ts. */
 export function startServer() {
   const port = parsePort(process.env.PORT);
   getDatabase(); // Fail closed before opening the listener.

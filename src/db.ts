@@ -195,7 +195,7 @@ export type StoryInput = RecordInput & {
   shortDnUrl: string;
   text?: string | null;
 };
-export function validateInteger(
+function validateInteger(
   value: unknown,
   name: string
 ): asserts value is number {

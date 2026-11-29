@@ -4,7 +4,7 @@ import { tables } from '../src/db';
 
 // Optional old-client probe. All database filenames are created here; the caller
 // supplies only an isolated generated Prisma 4.11 client and compatible Node.
-export function verifyLegacyFixture(
+function verifyLegacyFixture(
   clientDirectory: string,
   nodeExecutable = 'node'
 ): void {

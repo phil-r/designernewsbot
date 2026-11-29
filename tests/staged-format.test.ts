@@ -81,7 +81,13 @@ test('Husky prepare installs a Git hook that preserves partial-index safety', ()
     );
     writeFileSync(
       join(directory, 'package.json'),
-      JSON.stringify({ scripts: { prepare: scripts.prepare } })
+      JSON.stringify({
+        scripts: {
+          prepare: scripts.prepare,
+          check: 'echo fixture-typecheck',
+          knip: 'echo fixture-knip',
+        },
+      })
     );
     symlinkSync(
       new URL('../node_modules', import.meta.url).pathname,
@@ -105,9 +111,9 @@ test('Husky prepare installs a Git hook that preserves partial-index safety', ()
     writeFileSync(join(directory, 'partial.ts'), partial);
     const hook = run('git', 'hook', 'run', 'pre-commit');
     expect(hook.exitCode).not.toBe(0);
-    expect(hook.stderr.toString()).toContain(
-      'both staged and unstaged changes'
-    );
+    const failedOutput = hook.stdout.toString() + hook.stderr.toString();
+    expect(failedOutput).not.toContain('fixture-typecheck');
+    expect(failedOutput).toContain('both staged and unstaged changes');
     expect(hook.stdout.toString() + hook.stderr.toString()).not.toContain(
       'DEPRECATED'
     );
@@ -128,7 +134,13 @@ test('Husky prepare installs a Git hook that preserves partial-index safety', ()
       }).exitCode
     ).toBe(0);
     expect(run('git', 'add', 'partial.ts').exitCode).toBe(0);
-    expect(run('git', 'hook', 'run', 'pre-commit').exitCode).toBe(0);
+    const successfulHook = run('git', 'hook', 'run', 'pre-commit');
+    expect(successfulHook.exitCode).toBe(0);
+    const successfulOutput =
+      successfulHook.stdout.toString() + successfulHook.stderr.toString();
+    expect(successfulOutput).toMatch(
+      /^fixture-typecheck$[\s\S]*^fixture-knip$/m
+    );
     expect(run('git', 'show', ':partial.ts').stdout.toString()).toBe(
       "const partial = 'staged';\nconst secretUnstaged = 'keep me';\n"
     );

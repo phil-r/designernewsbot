@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 
+/** @public Imported by an inline subprocess script in tests/environment.test.ts. */
 export const projectEnvPath = fileURLToPath(
   new URL('../.env', import.meta.url)
 );
