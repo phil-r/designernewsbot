@@ -8,10 +8,10 @@
   "devDependencies": {
     "@types/bun": "1.4.5",
     "husky": "9.1.7",
-    "knip": "^6.50.0"
+    "knip": "^6.55.0"
   },
   "dependencies": {
-    "lru-cache": "11.5.4"
+    "lru-cache": "11.6.0"
   },
   "scripts": {
     "dev": "bun --no-env-file --watch src/index.ts",
