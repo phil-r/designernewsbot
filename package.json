@@ -6,7 +6,7 @@
   "main": "src/index.ts",
   "license": "MIT",
   "devDependencies": {
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "husky": "9.1.7",
     "knip": "^6.50.0"
   },
@@ -27,8 +27,8 @@
     "fmt:check": "bun --no-env-file fmt --no-script --check",
     "prepare": "husky"
   },
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "engines": {
-    "bun": "1.4.5"
+    "bun": "1.5.0"
   }
 }
